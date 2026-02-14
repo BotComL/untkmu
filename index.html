@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hehehee</title>
+    <style>
+        /* CSS tetap sama seperti aslinya */
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            background-color: #593c43;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            font-family: 'VT323', monospace;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            max-height: 800px;
+            background-color: #ffc2d1;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .title {
+            font-size: 60px;
+            color: #ff006e;
+            text-shadow: 
+                3px 3px 0 #fff,
+                -3px -3px 0 #fff,
+                3px -3px 0 #fff,
+                -3px 3px 0 #fff,
+                3px 0 0 #fff,
+                -3px 0 0 #fff,
+                0 3px 0 #fff, 
+                0 -3px 0 #fff,
+                5px 5px 0 #000;
+            margin-bottom: 50px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            animation: float 2s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .btn {
+            background-color: #ff006e;
+            border: 2px solid #fff;
+            color: white;
+            font-family: 'VT323', monospace;
+            font-size: 32px;
+            padding: 10px 40px;
+            cursor: pointer;
+            box-shadow: 
+                0 4px 0 #a6004c,
+                0 5px 10px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+            text-transform: uppercase;
+            border-radius: 4px;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #a6004c;
+        }
+
+        #score-display {
+            position: absolute;
+            top: 15%;
+            width: 100%;
+            text-align: center;
+            font-size: 60px;
+            color: white;
+            text-shadow: 3px 3px 0 #000;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        #heart-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 40px;
+            color: #e84118;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #fff;
+            z-index: 5;
+            font-family: 'VT323', monospace;
+        }
+
+        .board {
+            background-color: #ffe5ec;
+            border: 4px solid #543847;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.2);
+            width: 70%;
+        }
+        
+        .board-text {
+            color: #d63384;
+            font-size: 24px;
+        }
+        
+        .board-score {
+            font-size: 40px;
+            color: #fff;
+            text-shadow: 2px 2px 0 #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="score-display" class="hidden">0</div>
+        <div id="heart-display" class="hidden">0 / 3 ❤</div>
+
+        <!-- Start Screen -->
+        <div id="start-screen">
+            <div class="title">FLAPPY<br>BIRD</div>
+            <button class="btn" id="start-btn">START</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="hidden">
+            <div class="title" style="font-size: 50px; margin-bottom: 20px;">GAME OVER</div>
+            
+            <div class="board">
+                <div class="board-text">SCORE</div>
+                <div class="board-score" id="final-score">0</div>
+                <div class="board-text" style="margin-top: 10px;">BEST</div>
+                <div class="board-score" id="best-score">0</div>
+            </div>
+
+            <button class="btn" id="restart-btn">START</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const scoreDisplay = document.getElementById('score-display');
+        const heartDisplay = document.getElementById('heart-display');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const finalScoreEl = document.getElementById('final-score');
+        const bestScoreEl = document.getElementById('best-score');
+
+        // Game Configuration
+        let frames = 0;
+        let score = 0;
+        let heartsCollected = 0;
+        const targetHearts = 3;
+        let highScore = localStorage.getItem('flappyHighScore') || 0;
+        let gameSpeed = 3.5;
+        
+        // Resize Canvas
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Assets Dimensions
+        const assets = {
+            bird: { radius: 12 },
+            pipes: { w: 52, gap: 130 },
+            heart: { w: 24, h: 24 },
+            fg: { h: 112 }
+        };
+
+        const state = {
+            current: 0,
+            getReady: 0,
+            game: 1,
+            over: 2,
+            won: 3
+        };
+
+        state.current = state.getReady;
+
+        const bird = {
+            x: 50,
+            y: 150,
+            width: 34,
+            height: 24,
+            speed: 0,
+            gravity: 0.25,
+            jump: -4.6,
+            rotation: 0,
+            
+            draw: function() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                if(state.current === state.getReady) {
+                    this.rotation = 0;
+                } else if(state.current === state.game || state.current === state.over) {
+                    let rot = this.speed * 0.1;
+                    this.rotation = Math.min(Math.PI / 2, Math.max(-Math.PI / 4, rot));
+                    if(state.current === state.over && this.y >= canvas.height - assets.fg.h - 12) this.rotation = -Math.PI/2;
+                }
+                ctx.rotate(this.rotation);
+
+                // Body
+                ctx.fillStyle = "#FFD700";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 17, 12, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#000";
+                ctx.stroke();
+
+                // Eye
+                ctx.fillStyle = "#FFF";
+                ctx.beginPath();
+                ctx.arc(8, -6, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = "#000";
+                ctx.beginPath();
+                ctx.arc(10, -6, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Wing
+                ctx.fillStyle = "#FFF";
+                ctx.beginPath();
+                ctx.ellipse(-6, 2, 8, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Beak
+                ctx.fillStyle = "#F48024";
+                ctx.beginPath();
+                ctx.moveTo(10, 2);
+                ctx.lineTo(24, 6);
+                ctx.lineTo(10, 12);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            },
+            
+            update: function() {
+                if (state.current === state.getReady) {
+                    this.y = 150 - 5 * Math.cos(frames/25);
+                    this.speed = 0;
+                    this.rotation = 0;
+                } else if(state.current === state.game || state.current === state.over) {
+                    this.speed += this.gravity;
+                    this.y += this.speed;
+
+                    if (this.y + 12 >= canvas.height - assets.fg.h) {
+                        this.y = canvas.height - assets.fg.h - 12;
+                        if(state.current === state.game) {
+                            gameOver(false);
+                        }
+                    }
+                }
+            },
+            
+            flap: function() {
+                this.speed = this.jump;
+            },
+
+            reset: function() {
+                this.y = 150;
+                this.speed = 0;
+                this.rotation = 0;
+                this.x = 50;
+            }
+        };
+
+        const bg = {
+            draw: function() {
+                const w = canvas.width;
+                const h = canvas.height;
+                const fgH = assets.fg.h;
+
+                ctx.fillStyle = "#ff8fa3";
+                let cityW = 60;
+                let numBuilds = Math.ceil(w / cityW) + 2;
+                
+                for(let i=0; i<numBuilds; i++) {
+                    let hBuild = 80 + Math.sin(i * 32) * 20;
+                    let xPos = (i * cityW) - ((frames * 0.2) % cityW);
+                    ctx.fillRect(xPos, h - fgH - hBuild + 20, cityW + 1, hBuild);
+                }
+                
+                ctx.fillStyle = "#e07a93";
+                for(let i=0; i<numBuilds; i++) {
+                    let hBuild = 60 + Math.cos(i * 12) * 30;
+                    let xPos = (i * cityW/1.5) - ((frames * 0.5) % (cityW/1.5));
+                    ctx.fillRect(xPos, h - fgH - hBuild, cityW/1.5 + 1, hBuild);
+                }
+
+                ctx.fillStyle = "#FFF";
+                let cloudSize = 60;
+                let numClouds = Math.ceil(w / 300) + 1;
+                
+                for(let i=0; i<numClouds + 2; i++) {
+                    let x = ((i * 300) - (frames * 0.5)) % (w + 400);
+                    if (x < -100) x += w+400;
+                    let y = h - fgH - 100 - (i%2)*50;
+                    
+                    ctx.beginPath();
+                    ctx.arc(x, y, cloudSize/2, 0, Math.PI * 2);
+                    ctx.arc(x + 25, y - 10, cloudSize/1.5, 0, Math.PI * 2);
+                    ctx.arc(x + 50, y, cloudSize/2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        };
+
+        const fg = {
+            h: 112,
+            draw: function() {
+                ctx.fillStyle = "#ffe5ec";
+                ctx.fillRect(0, canvas.height - this.h, canvas.width, this.h);
+                
+                ctx.fillStyle = "#ff4d6d";
+                ctx.fillRect(0, canvas.height - this.h, canvas.width, 14);
+                
+                ctx.strokeStyle = "#d63384";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, canvas.height - this.h + 14);
+                ctx.lineTo(canvas.width, canvas.height - this.h + 14);
+                ctx.stroke();
+
+                ctx.fillStyle = "#ffb3c1";
+                const pW = 20;
+                let offset = (state.current === state.over || state.current === state.won) ? 0 : (frames * gameSpeed) % pW;
+                
+                for(let i = -1; i < canvas.width / pW + 1; i++) {
+                    let scrollX = i * pW - offset;
+                    ctx.beginPath();
+                    ctx.moveTo(scrollX, canvas.height - this.h + 16);
+                    ctx.lineTo(scrollX + 10, canvas.height - 10);
+                    ctx.lineTo(scrollX - 2, canvas.height - 10);
+                    ctx.lineTo(scrollX - 12, canvas.height - this.h + 16);
+                    ctx.fill();
+                }
+            }
+        };
+
+        const hearts = {
+            items: [],
+             
+            draw: function() {
+                for(let i = 0; i < this.items.length; i++) {
+                    const h = this.items[i];
+                    if(h.collected) continue;
+
+                    ctx.save();
+                    ctx.translate(h.x, h.y);
+                    
+                    let scale = 1 + Math.sin(frames * 0.1) * 0.1;
+                    ctx.scale(scale, scale);
+
+                    ctx.fillStyle = "#e84118";
+                    ctx.strokeStyle = "#c23616";
+                    ctx.lineWidth = 1;
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, 5);
+                    ctx.bezierCurveTo(0, 0, -10, -5, -10, -10);
+                    ctx.bezierCurveTo(-10, -18, -3, -18, 0, -12);
+                    ctx.bezierCurveTo(3, -18, 10, -18, 10, -10);
+                    ctx.bezierCurveTo(10, -5, 0, 0, 0, 5);
+                    
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.restore();
+                }
+            },
+
+            update: function() {
+                for(let i = 0; i < this.items.length; i++) {
+                    let h = this.items[i];
+                    h.x -= gameSpeed;
+
+                    if(h.collected) continue;
+
+                    let dx = h.x - bird.x;
+                    let dy = h.y - bird.y;
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+
+                    if(dist < (bird.width/2 + 15)) {
+                        h.collected = true;
+                        collectHeart();
+                    }                    
+
+                    if(h.x < -50) {
+                        this.items.shift();
+                        i--;
+                    }
+                }
+            },
+
+            reset: function() {
+                this.items = [];
+            }
+        };
+
+        const pipes = {
+            position: [],
+            
+            draw: function() {
+                for(let i = 0; i < this.position.length; i++) {
+                    let p = this.position[i];
+                    let topY = p.y;
+                    let bottomY = p.y + assets.pipes.gap;
+                    
+                    ctx.fillStyle = "#ff4d6d";
+                    ctx.strokeStyle = "#593c43";
+                    ctx.lineWidth = 2;
+
+                    // TOP PIPE
+                    ctx.fillRect(p.x, 0, assets.pipes.w, topY);
+                    ctx.strokeRect(p.x, 0, assets.pipes.w, topY);
+                    ctx.fillRect(p.x - 2, topY - 24, assets.pipes.w + 4, 24);
+                    ctx.strokeRect(p.x - 2, topY - 24, assets.pipes.w + 4, 24);
+                    
+                    // BOTTOM PIPE
+                    let bPipeH = canvas.height - bottomY - assets.fg.h;
+                    ctx.fillRect(p.x, bottomY, assets.pipes.w, bPipeH);
+                    ctx.strokeRect(p.x, bottomY, assets.pipes.w, bPipeH);
+                    ctx.fillRect(p.x - 2, bottomY, assets.pipes.w + 4, 24);
+                    ctx.strokeRect(p.x - 2, bottomY, assets.pipes.w + 4, 24);
+                }
+            },
+            
+            update: function() {
+                if(frames % 120 === 0) {
+                    let gapPos = Math.floor(Math.random() * (canvas.height - assets.fg.h - assets.pipes.gap - 100)) + 50;
+                    
+                    this.position.push({
+                        x: canvas.width,
+                        y: gapPos,
+                        passed: false
+                    });
+
+                    if(Math.random() < 0.4 && heartsCollected < targetHearts) {
+                        hearts.items.push({
+                            x: canvas.width + assets.pipes.w / 2,
+                            y: gapPos + assets.pipes.gap / 2,
+                            collected: false
+                        });
+                    }
+                }
+
+                for(let i = 0; i < this.position.length; i++) {
+                    let p = this.position[i];
+                    p.x -= gameSpeed;
+
+                    let birdLeft = bird.x - 12;
+                    let birdRight = bird.x + 12;
+                    let birdTop = bird.y - 10;
+                    let birdBottom = bird.y + 10;
+
+                    let pipeLeft = p.x;
+                    let pipeRight = p.x + assets.pipes.w;
+                    let topPipeBottom = p.y;
+                    let bottomPipeTop = p.y + assets.pipes.gap;
+
+                    if(birdRight > pipeLeft && birdLeft < pipeRight) {
+                        if(birdTop < topPipeBottom || birdBottom > bottomPipeTop) {
+                            gameOver(false);
+                        }
+                    }
+
+                    if(p.x + assets.pipes.w < birdLeft && !p.passed) {
+                        score += 1;
+                        scoreDisplay.innerText = score;
+                        p.passed = true;
+                    }
+
+                    if(p.x + assets.pipes.w <= 0) {
+                        this.position.shift();
+                        i--;
+                    }
+                }
+            },
+
+            reset: function() {
+                this.position = [];
+            }
+        };
+
+        function loop() {
+            if (state.current === state.game) {
+                bird.update();
+                pipes.update();
+                hearts.update();
+            } else if (state.current === state.getReady) {
+                bird.update();
+            }
+
+            ctx.fillStyle = "#ffc2d1";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            bg.draw();
+            pipes.draw();
+            hearts.draw();
+            fg.draw();
+            bird.draw();
+
+            if(state.current !== state.over && state.current !== state.won) {
+                frames++;
+            } else {
+                if(state.current === state.over) bird.update();
+            }
+            
+            requestAnimationFrame(loop);
+        }
+
+        function startGame() {
+            state.current = state.game;
+            startScreen.classList.add('hidden');
+            scoreDisplay.classList.remove('hidden');
+            heartDisplay.classList.remove('hidden');
+            gameOverScreen.classList.add('hidden');
+
+            scoreDisplay.innerText = 0;
+            updateHeartDisplay(0);
+            
+            score = 0;
+            heartsCollected = 0;
+            
+            bird.reset();
+            pipes.reset();
+            hearts.reset();
+            frames = 0;
+        }
+
+        function collectHeart() {
+            heartsCollected++;
+            updateHeartDisplay(heartsCollected);
+            if(heartsCollected >= targetHearts) {
+                gameWin();
+            }
+        }
+
+        function updateHeartDisplay(count) {
+            heartDisplay.innerText = count + " / " + targetHearts + " ❤";
+        }
+
+        function gameOver(isWin) {
+            state.current = isWin ? state.won : state.over;
+            
+            scoreDisplay.classList.add('hidden');
+            heartDisplay.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+            
+            const titleEl = gameOverScreen.querySelector('.title');
+            if(isWin) {
+                titleEl.innerText = "YOU WON!";
+                titleEl.style.color = "#44bd32";
+            } else {
+                titleEl.innerText = "GAME OVER";
+                titleEl.style.color = "#ff006e";
+            }
+
+            finalScoreEl.innerText = score;
+            highScore = Math.max(score, highScore);
+            localStorage.setItem('flappyHighScore', highScore);
+            bestScoreEl.innerText = highScore;
+            
+            if (isWin) {
+                restartBtn.innerText = "NEXT >>";
+                restartBtn.onclick = function() {
+                    window.location.href = "minigame.html";
+                };
+            } else {
+                restartBtn.innerText = "TRY AGAIN";
+                restartBtn.onclick = resetGame;
+            }
+        }
+        
+        function gameWin() {
+            gameOver(true);
+        }
+
+        function resetGame() {
+            gameOverScreen.classList.add('hidden');
+            startGame();
+        }
+
+        function flapAction() {
+            if(state.current === state.game) {
+                bird.flap();
+            }
+        }
+
+        window.addEventListener('keydown', function(e) {
+            if(e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+                flapAction();
+            }
+        });
+
+        window.addEventListener('mousedown', function(e) {
+            if(e.target.tagName === 'BUTTON') return;
+            flapAction();
+        });
+
+        window.addEventListener('touchstart', function(e) {
+            if(e.target.tagName === 'BUTTON') return;
+            e.preventDefault();
+            flapAction();
+        }, { passive: false });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', resetGame);
+        
+        loop();
+    </script>
+</body>
+</html>
